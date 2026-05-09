@@ -1,0 +1,23 @@
+외부에서도 PC/모바일이 같은 데이터를 쓰는 방법
+
+1. Supabase에서 무료 프로젝트를 만듭니다.
+   https://supabase.com
+
+2. Supabase SQL Editor에 들어가서 이 폴더의 supabase-setup.sql 내용을 실행합니다.
+
+3. Supabase Project Settings > API에서 아래 2개 값을 복사합니다.
+   - Project URL
+   - anon public key
+
+4. cloud-config.js를 열고 값을 넣습니다.
+   supabaseUrl: 'Project URL'
+   supabaseAnonKey: 'anon public key'
+
+5. index.html, cloud-config.js, data/seed-matches.js 파일을 Netlify, Vercel, GitHub Pages 같은 정적 호스팅에 올립니다.
+
+6. 올린 주소를 PC와 핸드폰에서 똑같이 접속하면 같은 데이터가 자동 저장됩니다.
+
+참고:
+- cloud-config.js 값이 비어 있으면 기존처럼 PC 로컬 서버 방식으로 동작합니다.
+- 클라우드 저장을 처음 켜면 기존 백업 데이터 9개가 seed-matches.js에서 자동으로 들어갑니다.
+- anon key가 들어간 앱은 주소를 아는 사람이 데이터를 수정할 수 있습니다. 혼자 쓸 주소로 관리하세요.

@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101827" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="롤 지표" />
+  <title>김민교 롤 지표</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="cloud-config.js"></script>
+  <script src="data/seed-matches.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root { --bg:#f4f6fb; --panel:#fff; --ink:#172033; --muted:#667085; --line:#d9e0ea; --brand:#101827; --accent:#2f6fed; --danger:#b42318; --ok:#15803d; --vh:1vh; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; min-height:calc(var(--vh) * 100); font-family:Arial,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; background:var(--bg); color:var(--ink); -webkit-text-size-adjust:100%; }
+    .wrap { max-width:1240px; margin:0 auto; padding:16px; }
+    .app-header { position:sticky; top:0; z-index:60; margin:-16px -16px 14px; padding:14px 16px 12px; background:rgba(244,246,251,.94); border-bottom:1px solid rgba(217,224,234,.8); backdrop-filter:blur(14px); }
+    .header-row { max-width:1240px; margin:0 auto; display:flex; justify-content:space-between; align-items:flex-end; gap:12px; }
+    h1 { font-size:27px; margin:0 0 6px; letter-spacing:0; }
+    h2 { font-size:18px; margin:0 0 10px; }
+    h3 { font-size:15px; margin:0 0 8px; }
+    .desc,.small { color:var(--muted); line-height:1.5; }
+    .desc { font-size:13px; margin:0; }
+    .small { font-size:11px; }
+    .save-status { flex:0 0 auto; color:var(--ok); font-size:12px; font-weight:bold; min-width:90px; text-align:right; opacity:0; transition:opacity .2s ease; }
+    .save-status.show { opacity:1; }
+    .mobile-nav { display:flex; position:sticky; top:86px; z-index:50; margin:0 0 14px; padding:8px 0; overflow-x:auto; gap:8px; scrollbar-width:none; }
+    .mobile-nav::-webkit-scrollbar { display:none; }
+    .mobile-nav a { flex:0 0 auto; text-decoration:none; color:#1f2937; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:9px 12px; font-size:13px; font-weight:bold; box-shadow:0 2px 8px rgba(23,32,51,.05); }
+    .mobile-nav a:active { transform:translateY(1px); }
+    .grid { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(320px,.85fr); gap:14px; align-items:start; }
+    .card { background:var(--panel); border:1px solid rgba(217,224,234,.75); border-radius:12px; padding:15px; box-shadow:0 8px 20px rgba(23,32,51,.06); }
+    .full { grid-column:1 / -1; }
+    .form-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    label { display:block; margin-bottom:4px; font-weight:bold; font-size:12px; }
+    input,select,button,textarea { width:100%; min-height:36px; padding:8px 10px; border:1px solid #cfd6e2; border-radius:8px; font-size:13px; background:#fff; color:var(--ink); }
+    input:focus,select:focus,textarea:focus { outline:2px solid rgba(47,111,237,.22); border-color:var(--accent); }
+    button { cursor:pointer; font-weight:bold; border:none; background:var(--brand); color:#fff; touch-action:manipulation; }
+    button.secondary { background:#6b7280; }
+    button.danger { background:var(--danger); }
+    .btn-row { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+    .metrics,.summary-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+    .summary-grid.five { grid-template-columns:repeat(5,minmax(0,1fr)); }
+    .metric { background:#f8faff; border:1px solid #e4ebf7; border-radius:8px; padding:10px; min-width:0; }
+    .metric-title { font-size:12px; color:var(--muted); margin-bottom:4px; }
+    .metric-value { font-size:18px; font-weight:bold; overflow-wrap:anywhere; }
+    .section-title { margin:18px 0 8px; font-size:16px; }
+    .players-wrap { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin-top:8px; }
+    .player-box { border:1px solid #e5e7eb; border-radius:10px; padding:10px; background:#fafcff; overflow-x:auto; }
+    .player-row { display:grid; grid-template-columns:minmax(110px,1.15fr) minmax(90px,.9fr) 52px 52px 52px minmax(86px,.75fr); gap:5px; margin-bottom:6px; align-items:end; min-width:520px; }
+    .player-row.header { font-weight:bold; color:#444; font-size:12px; }
+    .table-scroll { width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+    table { width:100%; border-collapse:collapse; margin-top:10px; font-size:12px; }
+    th,td { padding:7px; border-bottom:1px solid #eceff5; text-align:center; vertical-align:middle; white-space:nowrap; }
+    th { background:#f8faff; }
+    .pill { display:inline-block; padding:4px 8px; border-radius:999px; font-size:12px; background:#eef2ff; }
+    canvas { max-height:300px; }
+    @media (max-width:1100px) {
+      .grid,.players-wrap,.metrics,.summary-grid,.summary-grid.five,.form-grid { grid-template-columns:1fr; }
+      .grid { display:block; }
+      .card { margin-bottom:14px; }
+    }
+    @media (max-width:700px) {
+      .wrap { padding:12px 10px 86px; }
+      .app-header { margin:-12px -10px 10px; padding:12px 10px 10px; }
+      .header-row { align-items:flex-start; }
+      h1 { font-size:23px; }
+      h2 { font-size:18px; }
+      .desc { font-size:12px; }
+      .save-status { font-size:11px; padding-top:5px; }
+      .mobile-nav { position:fixed; top:auto; left:0; right:0; bottom:0; z-index:80; margin:0; padding:9px 10px calc(9px + env(safe-area-inset-bottom)); background:rgba(244,246,251,.96); border-top:1px solid var(--line); backdrop-filter:blur(14px); }
+      .mobile-nav a { padding:10px 12px; }
+      .card { padding:13px; border-radius:10px; overflow:hidden; }
+      input,select,button,textarea { font-size:16px; padding:11px 10px; }
+      .btn-row { display:grid; grid-template-columns:1fr; width:100%; }
+      table { min-width:900px; font-size:13px; }
+      .player-box { overflow:visible; }
+      .player-row { min-width:0; grid-template-columns:1fr 1fr 52px 52px 52px; gap:6px; padding:8px 0; border-bottom:1px solid #e8edf5; }
+      .player-row.header { display:none; }
+      .player-row input:nth-child(6) { grid-column:1 / -1; }
+      .player-row input { font-size:14px; padding:9px 6px; }
+      canvas { max-height:280px; width:100% !important; }
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app-header">
+    <div class="header-row">
+      <div>
+        <h1>김민교 롤 지표</h1>
+        <p class="desc">PC와 핸드폰 브라우저에서 바로 쓰는 CK/랜드 지표판입니다.</p>
+      </div>
+      <div class="save-status" id="saveStatus">저장됨</div>
+    </div>
+  </header>
+  <div class="mobile-nav">
+    <a href="#inputSection">입력</a><a href="#riotSection">자동</a><a href="#summarySection">누적</a><a href="#dataToolsSection">백업</a><a href="#landSection">랜드</a><a href="#laneGapSection">라인차이</a><a href="#compareSection">맞라인</a><a href="#teamCompareSection">팀비교</a><a href="#setSection">세트기록</a>
+  </div>
+  <p class="desc">세트별 데이터를 입력하면 김민교 개인 지표, 포지션별 통계, 챔피언 승률, 전체 경기 맞라인 비교, 팀 지표 비교, 라인 차이 분석을 자동으로 만듭니다. PC와 핸드폰이 같은 서버 데이터에 자동 저장됩니다.</p>
+
+  <div class="grid">
+    <div class="card" id="inputSection">
+      <h2>1. CK 세트별 데이터 입력</h2>
+      <div class="form-grid">
+        <div><label>날짜</label><input type="date" id="date"></div>
+        <div><label>대회/방송명</label><input type="text" id="eventName" placeholder="예: 김민교 CK / 랜드"></div>
+        <div><label>경기 유형</label><select id="gameMode" onchange="toggleLandMode()"><option value="CK">CK 세트전</option><option value="LAND">랜드 단판</option></select></div>
+        <div><label>저장 후 이름</label><select id="keepNames"><option value="yes">팀원/상대 이름 유지</option><option value="no">전체 초기화</option></select></div>
+        <div><label>CK 진행 방식</label><select id="seriesType"><option>단판</option><option>3판 2선승</option><option>5판 3선승</option></select></div>
+        <div><label>현재 세트</label><input type="number" id="setNumber" min="1" value="1"></div>
+        <div id="scoreBoxAlly"><label>우리팀 세트 승</label><input type="number" id="allySetWins" min="0" value="0"></div>
+        <div id="scoreBoxEnemy"><label>상대팀 세트 승</label><input type="number" id="enemySetWins" min="0" value="0"></div>
+        <div><label>세트 결과</label><select id="result"><option value="승">승</option><option value="패">패</option></select></div>
+        <div><label>최종 결과</label><select id="finalResult"><option value="진행중">진행중</option><option value="최종 승">최종 승</option><option value="최종 패">최종 패</option></select></div>
+        <div><label>김민교 포지션</label><select id="position"><option>탑</option><option>정글</option><option selected>미드</option><option>원딜</option><option>서폿</option></select></div>
+        <div><label>게임 시간(분)</label><input type="number" id="minutes" min="1" value="30"></div>
+        <div><label>김민교 사용 챔피언</label><input type="text" id="champion" placeholder="예: 아리"></div>
+        <div><label>김민교 킬</label><input type="number" id="kills" min="0" value="0"></div>
+        <div><label>김민교 데스</label><input type="number" id="deaths" min="0" value="0"></div>
+        <div><label>김민교 어시</label><input type="number" id="assists" min="0" value="0"></div>
+        <div><label>김민교 CS</label><input type="number" id="cs" min="0" value="0"></div>
+        <div><label>김민교 피해량</label><input type="number" id="damage" min="0" value="0" placeholder="예: 24500"></div>
+        <div><label>첫킬</label><select id="firstKill"><option>우리팀</option><option>상대팀</option><option>모름</option></select></div>
+        <div><label>첫타워</label><select id="firstTower"><option>우리팀</option><option>상대팀</option><option>모름</option></select></div>
+        <div><label>첫용</label><select id="firstDragon"><option>우리팀</option><option>상대팀</option><option>모름</option></select></div>
+        <div><label>우리 용</label><input type="number" id="dragons" min="0" value="0"></div>
+        <div><label>상대 용</label><input type="number" id="enemyDragons" min="0" value="0"></div>
+        <div><label>우리 유충</label><input type="number" id="voidgrubs" min="0" value="0"></div>
+        <div><label>상대 유충</label><input type="number" id="enemyVoidgrubs" min="0" value="0"></div>
+        <div><label>우리 전령</label><input type="number" id="heralds" min="0" value="0"></div>
+        <div><label>상대 전령</label><input type="number" id="enemyHeralds" min="0" value="0"></div>
+        <div><label>우리 바론</label><input type="number" id="barons" min="0" value="0"></div>
+        <div><label>상대 바론</label><input type="number" id="enemyBarons" min="0" value="0"></div>
+        <div><label>우리 장로</label><input type="number" id="elders" min="0" value="0"></div>
+        <div><label>상대 장로</label><input type="number" id="enemyElders" min="0" value="0"></div>
+        <div><label>메모</label><input type="text" id="memo"></div>
+      </div>
+
+      <h3 class="section-title">우리팀 벤 5개</h3>
+      <div class="form-grid">
+        <div><label>우리벤 1</label><input id="banChampion1"></div><div><label>우리벤 2</label><input id="banChampion2"></div><div><label>우리벤 3</label><input id="banChampion3"></div><div><label>우리벤 4</label><input id="banChampion4"></div><div><label>우리벤 5</label><input id="banChampion5"></div>
+      </div>
+      <h3 class="section-title">상대팀 벤 5개</h3>
+      <div class="form-grid">
+        <div><label>상대벤 1</label><input id="enemyBanChampion1"></div><div><label>상대벤 2</label><input id="enemyBanChampion2"></div><div><label>상대벤 3</label><input id="enemyBanChampion3"></div><div><label>상대벤 4</label><input id="enemyBanChampion4"></div><div><label>상대벤 5</label><input id="enemyBanChampion5"></div>
+      </div>
+
+      <h3 class="section-title">팀원 / 상대 입력</h3>
+      <p class="small">각 선수 피해량을 넣으면 각 선수 DPM도 계산됩니다. DPM = 피해량 ÷ 게임 시간</p>
+      <div class="players-wrap">
+        <div class="player-box"><h3>우리팀</h3><div class="player-row header"><div>포지션/이름</div><div>챔피언</div><div>K</div><div>D</div><div>A</div><div>피해량</div></div><div id="allyRows"></div></div>
+        <div class="player-box"><h3>상대팀</h3><div class="player-row header"><div>포지션/이름</div><div>챔피언</div><div>K</div><div>D</div><div>A</div><div>피해량</div></div><div id="enemyRows"></div></div>
+      </div>
+      <div class="btn-row">
+        <button id="saveButton" onclick="saveMatch()">현재 세트 저장</button>
+        <button id="cancelEditButton" class="secondary" onclick="cancelEdit()" style="display:none;">수정 취소</button>
+        <button class="secondary" onclick="resetForm()">입력 초기화</button>
+        <button class="danger" onclick="clearAllData()">전체 데이터 삭제</button>
+      </div>
+    </div>
+
+    <div class="card"><h2>현재 세트 자동 계산</h2><div class="metrics" id="liveMetrics"></div></div>
+
+    <div class="card full" id="riotSection">
+      <h2>Riot API 경기 자동 불러오기</h2>
+      <p class="small">PUUID로 최근 경기 목록을 가져온 뒤, 선택한 경기 데이터를 현재 입력폼에 채웁니다. 확인 후 현재 세트 저장을 눌러 저장하세요.</p>
+      <div class="form-grid">
+        <div><label>PUUID</label><input type="text" id="riotPuuid" placeholder="라이엇 PUUID"></div>
+        <div><label>지역 라우팅</label><select id="riotRegion"><option value="asia" selected>asia</option><option value="americas">americas</option><option value="europe">europe</option><option value="sea">sea</option></select></div>
+        <div><label>불러올 경기 수</label><input type="number" id="riotCount" min="1" max="20" value="10"></div>
+        <div><label>세트 번호</label><input type="number" id="riotSetNumber" min="1" value="1"></div>
+      </div>
+      <div class="btn-row">
+        <button onclick="loadRiotMatchList()">최근 경기 목록 불러오기</button>
+        <button class="secondary" onclick="applySelectedRiotMatch()">선택 경기 입력폼 채우기</button>
+      </div>
+      <div id="riotStatus" class="small" style="margin-top:10px;"></div>
+      <div class="table-scroll"><table><thead><tr><th>선택</th><th>경기 ID</th><th>날짜</th><th>챔피언</th><th>결과</th><th>K/D/A</th><th>시간</th></tr></thead><tbody id="riotMatchListBody"></tbody></table></div>
+    </div>
+
+    <div class="card full" id="summarySection"><h2>김민교 누적 요약</h2><div class="summary-grid five" id="summaryMetrics"></div></div>
+
+    <div class="card full" id="dataToolsSection">
+      <h2>데이터 백업 / 가져오기</h2>
+      <p class="small">PC와 모바일 기록을 옮길 때 사용합니다. JSON으로 내보낸 뒤 다른 기기에서 가져오면 됩니다.</p>
+      <div class="btn-row">
+        <button onclick="exportData()">데이터 내보내기</button>
+        <button class="secondary" onclick="document.getElementById('importFileInput').click()">데이터 가져오기</button>
+        <input type="file" id="importFileInput" accept="application/json,.json" style="display:none" onchange="importDataFile(event)">
+      </div>
+    </div>
+
+    <div class="card full" id="landSection">
+      <h2>랜드 단판 오늘 요약</h2>
+      <p class="small">경기 유형이 랜드 단판으로 저장된 오늘 날짜 기록만 따로 집계합니다.</p>
+      <div class="summary-grid" id="landSummaryBox"></div>
+    </div>
+
+    <div class="card full">
+      <h2>지난 경기 불러오기</h2>
+      <p class="small">같은 경기 기준은 날짜와 대회/방송명이 둘 다 같은 경우입니다. 날짜가 같아도 이름이 다르면 다른 경기입니다.</p>
+      <div class="form-grid" style="grid-template-columns:2fr 1fr;">
+        <div><label>불러올 경기 선택</label><select id="seriesSelect" onchange="selectSeries()"></select></div>
+        <div><label>선택 경기 세트 수</label><input id="seriesSetCount" readonly></div>
+      </div>
+    </div>
+
+    <div class="card full">
+      <h2>선택 경기 전체 챔피언 픽 / 조합</h2>
+      <p class="small">선택한 경기의 모든 세트 기준으로 우리팀과 상대팀 전체 픽 조합을 확인합니다.</p>
+      <div id="pickCompositionBox"></div>
+    </div>
+
+    <div class="card full"><h2>포지션별 김민교 누적 통계</h2><div class="table-scroll"><table><thead><tr><th>포지션</th><th>경기 수</th><th>세트 승</th><th>세트 패</th><th>세트 승률</th><th>최종 전적</th><th>최종 승률</th><th>평균 KDA</th><th>평균 KP</th><th>평균 DPM</th></tr></thead><tbody id="positionStatsBody"></tbody></table></div></div>
+
+    <div class="card full"><h2>챔피언 누적 통계</h2><div class="summary-grid" id="championSummary"></div><div class="table-scroll"><table><thead><tr><th>챔피언</th><th>사용 횟수</th><th>세트 승</th><th>세트 패</th><th>세트 승률</th><th>최종 전적</th><th>최종 승률</th><th>평균 KDA</th></tr></thead><tbody id="championStatsBody"></tbody></table></div></div>
+
+    <div class="card full" id="laneGapSection"><h2>라인 차이 분석</h2><p class="small">선택한 경기 전체 기준으로 어느 라인 차이가 가장 컸는지 계산합니다.</p><div id="laneGapBox"></div></div>
+
+    <div class="card full" id="quickSection">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <h2 style="margin-bottom:0;">빠르게 보는 경기 요약</h2>
+        <div class="btn-row" style="margin-top:0;"><button onclick="saveQuickViewImage()">요약 이미지 저장</button><button class="secondary" onclick="saveMatchupImage()">맞라인 비교 이미지 저장</button><button class="secondary" onclick="saveTeamCompareImage()">팀 비교 이미지 저장</button></div>
+      </div>
+      <div id="quickViewBox"></div>
+      <div id="matchupCaptureArea" style="margin-top:16px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px;">
+        <h3>선택한 라인 맞라인 비교 저장 영역</h3>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr; margin-bottom:12px;" data-html2canvas-ignore="true">
+          <div><label>저장할 우리팀 라인</label><select id="exportCompareAlly" onchange="syncExportCompare()"></select></div>
+          <div><label>저장할 상대팀 라인</label><select id="exportCompareEnemy" onchange="syncExportCompare()"></select></div>
+        </div>
+        <p class="small" data-html2canvas-ignore="true">여기서 라인을 바꾸면 아래 저장 영역과 이미지 저장 결과가 같이 바뀝니다.</p>
+        <div id="matchupSummaryBox"></div>
+        <canvas id="matchupExportChart"></canvas>
+      </div>
+      <div id="teamCaptureArea" style="margin-top:16px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px;"><h3>전체 경기 팀 지표 비교 저장 영역</h3><div id="teamSummaryBox"></div><canvas id="teamRadarExportChart"></canvas></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <h2 style="margin-bottom:0;">김민교 개인 레이더 차트</h2>
+        <button onclick="savePersonalImage()" style="width:auto; padding:7px 12px;">개인 지표 이미지 저장</button>
+      </div>
+      <div id="personalCaptureArea" style="margin-top:12px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:16px;">
+        <h3>김민교 개인 누적 지표</h3>
+        <div class="summary-grid" id="personalSummaryBox"></div>
+        <canvas id="radarChart"></canvas>
+      </div>
+    </div>
+
+    <div class="card" id="compareSection">
+      <h2>전체 경기 맞라인 비교 레이더 차트</h2>
+      <p class="small">포지션을 바꾸면 탑/정글/미드/원딜/서폿 모두 비교할 수 있습니다.</p>
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;">
+        <div><label>우리팀 포지션</label><select id="compareAlly" onchange="renderMatchupRadar(true)"></select></div>
+        <div><label>상대팀 포지션</label><select id="compareEnemy" onchange="renderMatchupRadar(true)"></select></div>
+      </div>
+      <canvas id="matchupRadarChart"></canvas>
+    </div>
+
+    <div class="card" id="teamCompareSection">
+      <h2>전체 경기 팀 지표 비교</h2>
+      <p class="small">팀적인 데이터 기반입니다. 첫킬, 첫타워, 첫용, 오브젝트, 킬/데스 차이를 반영합니다.</p>
+      <canvas id="teamRadarChart"></canvas>
+    </div>
+
+    <div class="card full"><h2>최근 저장 세트</h2><div class="table-scroll"><table><thead><tr><th>날짜</th><th>대회</th><th>세트</th><th>챔피언</th><th>세트 결과</th><th>최종 결과</th><th>KDA</th><th>KP</th><th>DPM</th><th>관리</th></tr></thead><tbody id="matchTableBody"></tbody></table></div></div>
+
+    <div class="card full" id="setSection"><h2>CK 세트별 누적 기록</h2><div class="table-scroll"><table><thead><tr><th>날짜</th><th>대회</th><th>방식</th><th>세트</th><th>세트스코어</th><th>포지션</th><th>챔피언</th><th>우리벤</th><th>상대벤</th><th>세트 결과</th><th>최종 결과</th><th>팀지표</th><th>KDA</th><th>KP</th><th>DPM</th><th>관리</th></tr></thead><tbody id="setStatsBody"></tbody></table></div></div>
+
+    <div class="card full"><h2>최근 세트 상세 비교</h2><div id="latestMatchCompare"></div></div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'kimmingyo_ck_matches_v2';
+const OLD_KEY = 'kimmingyo_ck_matches';
+const POSITIONS = ['탑','정글','미드','원딜','서폿'];
+const CLOUD_CONFIG = window.LOL_CLOUD || {};
+const CLOUD_ENABLED = !!(CLOUD_CONFIG.supabaseUrl && CLOUD_CONFIG.supabaseAnonKey && window.supabase);
+const CLOUD_TABLE = CLOUD_CONFIG.table || 'lol_app_state';
+const CLOUD_ROW_ID = CLOUD_CONFIG.rowId || 'kimmingyo-main';
+const cloudClient = CLOUD_ENABLED ? window.supabase.createClient(CLOUD_CONFIG.supabaseUrl, CLOUD_CONFIG.supabaseAnonKey) : null;
+let matches = [];
+let editingIndex = null;
+let selectedSeriesKey = null;
+let radarChart, matchupRadarChart, matchupExportChart, teamRadarChart, teamRadarExportChart;
+let currentAllyCompare = '';
+let currentEnemyCompare = '';
+let riotMatchDetails = [];
+
+function $(id){ return document.getElementById(id); }
+function n(id){ return Number($(id).value || 0); }
+function safe(a,b){ return b ? a/b : 0; }
+function posIndex(pos){ return Math.max(0, POSITIONS.indexOf(pos)); }
+function sum(arr,key){ return arr.reduce((s,x)=>s+Number(x[key]||0),0); }
+function playerKDA(p){ return (Number(p.deaths)||0) === 0 ? Number(p.kills||0)+Number(p.assists||0) : (Number(p.kills||0)+Number(p.assists||0))/Number(p.deaths||1); }
+function playerDPM(p, minutes){ return safe(Number(p.damage||0), Number(minutes||0)); }
+function setViewportHeight(){ document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`); }
+function showSaveStatus(text='저장됨'){
+  const el=$('saveStatus'); if(!el) return;
+  el.textContent=text;
+  el.classList.add('show');
+  clearTimeout(showSaveStatus.timer);
+  showSaveStatus.timer=setTimeout(()=>el.classList.remove('show'),1600);
+}
+async function loadMatchesFromServer(){
+  if(CLOUD_ENABLED){
+    try{
+      const { data, error } = await cloudClient.from(CLOUD_TABLE).select('matches').eq('id', CLOUD_ROW_ID).maybeSingle();
+      if(error) throw error;
+      if(data && Array.isArray(data.matches)){
+        matches=data.matches;
+      }else{
+        matches=Array.isArray(window.LOL_SEED_MATCHES) ? window.LOL_SEED_MATCHES : [];
+        await persistMatches('클라우드 초기 저장');
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(matches));
+      showSaveStatus(`클라우드 ${matches.length}개`);
+      return;
+    }catch(e){
+      matches=JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(OLD_KEY) || '[]');
+      showSaveStatus('클라우드 연결 실패');
+      return;
+    }
+  }
+  try{
+    const res=await fetch('/api/matches',{cache:'no-store'});
+    if(!res.ok) throw new Error('server');
+    const data=await res.json();
+    matches=Array.isArray(data) ? data : [];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(matches));
+    showSaveStatus(`동기화 ${matches.length}개`);
+  }catch(e){
+    matches=JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(OLD_KEY) || '[]');
+    showSaveStatus('오프라인 저장소');
+  }
+}
+async function persistMatches(text='저장됨'){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(matches));
+  if(CLOUD_ENABLED){
+    try{
+      const { error } = await cloudClient.from(CLOUD_TABLE).upsert({
+        id:CLOUD_ROW_ID,
+        matches,
+        updated_at:new Date().toISOString()
+      });
+      if(error) throw error;
+      showSaveStatus(text);
+    }catch(e){
+      showSaveStatus('클라우드 저장 실패');
+      alert('클라우드 저장에 실패했습니다. 인터넷 연결이나 Supabase 설정을 확인해주세요.');
+    }
+    return;
+  }
+  try{
+    const res=await fetch('/api/matches',{
+      method:'PUT',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(matches)
+    });
+    if(!res.ok) throw new Error('save failed');
+    showSaveStatus(text);
+  }catch(e){
+    showSaveStatus('PC 서버 연결 필요');
+    alert('서버 저장에 실패했습니다. PC에서 서버가 켜져 있는지 확인해주세요.');
+  }
+}
+
+function rowHtml(team,i,ph){
+  return `<div class="player-row">
+    <input id="${team}Name${i}" placeholder="${ph}">
+    <input id="${team}CHAMP${i}" placeholder="챔피언">
+    <input id="${team}K${i}" type="number" min="0" value="0">
+    <input id="${team}D${i}" type="number" min="0" value="0">
+    <input id="${team}A${i}" type="number" min="0" value="0">
+    <input id="${team}DMG${i}" type="number" min="0" value="0" placeholder="피해량">
+  </div>`;
+}
+function initPlayerRows(){
+  $('allyRows').innerHTML = POSITIONS.map((p,i)=>rowHtml('ally',i,p)).join('');
+  $('enemyRows').innerHTML = POSITIONS.map((p,i)=>rowHtml('enemy',i,'상대 '+p)).join('');
+}
+function syncKim(){
+  const idx = posIndex($('position').value);
+  POSITIONS.forEach((p,i)=>{
+    if($(`allyName${i}`).dataset.kim==='true'){
+      $(`allyName${i}`).value='';
+      $(`allyName${i}`).dataset.kim='false';
+    }
+  });
+  $(`allyName${idx}`).value = `김민교 (${$('position').value})`;
+  $(`allyName${idx}`).dataset.kim = 'true';
+  $(`allyCHAMP${idx}`).value = $('champion').value;
+  $(`allyK${idx}`).value = $('kills').value;
+  $(`allyD${idx}`).value = $('deaths').value;
+  $(`allyA${idx}`).value = $('assists').value;
+  $(`allyDMG${idx}`).value = $('damage').value;
+}
+function readPlayers(team){
+  return POSITIONS.map((p,i)=>({
+    position:p,
+    name:$(`${team}Name${i}`).value.trim() || (team==='ally'?p:'상대 '+p),
+    champion:$(`${team}CHAMP${i}`).value.trim(),
+    kills:Number($(`${team}K${i}`).value||0),
+    deaths:Number($(`${team}D${i}`).value||0),
+    assists:Number($(`${team}A${i}`).value||0),
+    damage:Number($(`${team}DMG${i}`).value||0)
+  }));
+}
+function setValue(id,value){ if($(id)) $(id).value = value ?? ''; }
+function riotDate(ts){
+  if(!ts) return today();
+  const d=new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function riotPositionName(p){
+  const raw=p.teamPosition || p.individualPosition || p.lane || '';
+  const map={TOP:'탑',JUNGLE:'정글',MIDDLE:'미드',MID:'미드',BOTTOM:'원딜',ADC:'원딜',UTILITY:'서폿',SUPPORT:'서폿'};
+  return map[raw] || '미드';
+}
+function orderedParticipants(list){
+  const order=['TOP','JUNGLE','MIDDLE','BOTTOM','UTILITY'];
+  return order.map(pos=>list.find(p=>(p.teamPosition||p.individualPosition)===pos)).filter(Boolean);
+}
+function teamObjective(team, key){
+  return Number(team && team.objectives && team.objectives[key] && team.objectives[key].kills || 0);
+}
+function teamFirst(team, key){
+  return !!(team && team.objectives && team.objectives[key] && team.objectives[key].first);
+}
+function teamElders(participants){
+  return Math.max(0, ...participants.map(p=>Number(p.challenges && p.challenges.teamElderDragonKills || 0)));
+}
+function riotKda(p){ return `${p.kills}/${p.deaths}/${p.assists}`; }
+function riotStatus(text){ if($('riotStatus')) $('riotStatus').textContent=text; }
+async function riotApi(params){
+  const qs=new URLSearchParams(params);
+  let res;
+  try{
+    res=await fetch(`/.netlify/functions/riot?${qs.toString()}`,{cache:'no-store'});
+  }catch(e){
+    throw new Error('Netlify 함수에 연결하지 못했습니다. 배포 방식 또는 인터넷 연결을 확인해주세요.');
+  }
+  const raw=await res.text();
+  let data={};
+  try{ data=raw ? JSON.parse(raw) : {}; }catch(e){ data={raw}; }
+  if(!res.ok){
+    const detail=data.error && data.error.message ? data.error.message : data.error || data.raw || '';
+    if(res.status===404) throw new Error('Netlify Function이 배포되지 않았습니다. ZIP/드래그 배포 대신 Git 연결 또는 Netlify CLI 배포가 필요합니다.');
+    if(res.status===401 || res.status===403) throw new Error('Riot API 키가 없거나 만료되었습니다. Netlify 환경변수 RIOT_API_KEY를 새 RGAPI 키로 바꿔주세요.');
+    if(res.status===429) throw new Error('Riot API 요청 제한에 걸렸습니다. 잠시 뒤 다시 시도해주세요.');
+    throw new Error(`HTTP ${res.status} ${detail}`);
+  }
+  return data;
+}
+function summarizeRiotMatch(match, puuid){
+  const info=match.info || {};
+  const p=(info.participants||[]).find(x=>x.puuid===puuid) || {};
+  return {
+    id:match.metadata && match.metadata.matchId || '',
+    date:riotDate(info.gameStartTimestamp),
+    champion:p.championName || '-',
+    win:p.win ? '승' : '패',
+    kda:riotKda(p),
+    minutes:Math.max(1, Math.round(Number(info.gameDuration||0)/60)),
+  };
+}
+async function loadRiotMatchList(){
+  const puuid=($('riotPuuid') && $('riotPuuid').value.trim()) || '';
+  const region=($('riotRegion') && $('riotRegion').value) || 'asia';
+  const count=Number(($('riotCount') && $('riotCount').value) || 10);
+  if(!puuid){ alert('PUUID를 입력해주세요.'); return; }
+  riotStatus('최근 경기 ID를 가져오는 중...');
+  try{
+    const list=await riotApi({type:'matches',region,puuid,count});
+    const ids=list.matches || [];
+    riotMatchDetails=[];
+    $('riotMatchListBody').innerHTML='';
+    for(let i=0;i<ids.length;i++){
+      riotStatus(`${i+1}/${ids.length} 경기 정보를 불러오는 중...`);
+      const detail=await riotApi({type:'match',region,matchId:ids[i]});
+      riotMatchDetails.push(detail.match);
+      const s=summarizeRiotMatch(detail.match, puuid);
+      $('riotMatchListBody').insertAdjacentHTML('beforeend',`<tr><td><input type="radio" name="riotPickedMatch" value="${i}" ${i===0?'checked':''}></td><td>${s.id}</td><td>${s.date}</td><td>${s.champion}</td><td>${s.win}</td><td>${s.kda}</td><td>${s.minutes}분</td></tr>`);
+    }
+    riotStatus(`최근 경기 ${ids.length}개를 불러왔습니다.`);
+  }catch(e){
+    riotStatus('불러오기 실패');
+    alert(`Riot API 불러오기 실패: ${e.message}`);
+  }
+}
+function applySelectedRiotMatch(){
+  const picked=document.querySelector('input[name="riotPickedMatch"]:checked');
+  const puuid=($('riotPuuid') && $('riotPuuid').value.trim()) || '';
+  if(!picked || !riotMatchDetails[Number(picked.value)]){ alert('먼저 경기 목록을 불러오고 경기를 선택해주세요.'); return; }
+  const match=riotMatchDetails[Number(picked.value)];
+  const info=match.info || {};
+  const all=info.participants || [];
+  const me=all.find(p=>p.puuid===puuid);
+  if(!me){ alert('선택한 경기에서 입력한 PUUID를 찾지 못했습니다.'); return; }
+  const myTeam=Number(me.teamId);
+  const ally=all.filter(p=>Number(p.teamId)===myTeam);
+  const enemy=all.filter(p=>Number(p.teamId)!==myTeam);
+  const allyOrdered=orderedParticipants(ally);
+  const enemyOrdered=orderedParticipants(enemy);
+  const teams=info.teams || [];
+  const allyTeam=teams.find(t=>Number(t.teamId)===myTeam) || {};
+  const enemyTeam=teams.find(t=>Number(t.teamId)!==myTeam) || {};
+  const myPos=riotPositionName(me);
+  const allyElder=teamElders(ally);
+  const enemyElder=teamElders(enemy);
+
+  setValue('date', riotDate(info.gameStartTimestamp));
+  setValue('eventName', match.metadata && match.metadata.matchId || 'Riot API 경기');
+  setValue('gameMode','CK');
+  setValue('seriesType','단판');
+  setValue('setNumber', Number(($('riotSetNumber') && $('riotSetNumber').value) || 1));
+  setValue('result', me.win ? '승' : '패');
+  setValue('finalResult', me.win ? '최종 승' : '최종 패');
+  setValue('position', myPos);
+  setValue('minutes', Math.max(1, Math.round(Number(info.gameDuration||0)/60)));
+  setValue('champion', me.championName || '');
+  setValue('kills', me.kills || 0);
+  setValue('deaths', me.deaths || 0);
+  setValue('assists', me.assists || 0);
+  setValue('cs', Number(me.totalMinionsKilled||0)+Number(me.neutralMinionsKilled||0));
+  setValue('damage', me.totalDamageDealtToChampions || 0);
+  setValue('firstKill', teamFirst(allyTeam,'champion') ? '우리팀' : teamFirst(enemyTeam,'champion') ? '상대팀' : '모름');
+  setValue('firstTower', teamFirst(allyTeam,'tower') ? '우리팀' : teamFirst(enemyTeam,'tower') ? '상대팀' : '모름');
+  setValue('firstDragon', teamFirst(allyTeam,'dragon') ? '우리팀' : teamFirst(enemyTeam,'dragon') ? '상대팀' : '모름');
+  setValue('dragons', Math.max(0, teamObjective(allyTeam,'dragon')-allyElder));
+  setValue('enemyDragons', Math.max(0, teamObjective(enemyTeam,'dragon')-enemyElder));
+  setValue('voidgrubs', teamObjective(allyTeam,'horde'));
+  setValue('enemyVoidgrubs', teamObjective(enemyTeam,'horde'));
+  setValue('heralds', teamObjective(allyTeam,'riftHerald'));
+  setValue('enemyHeralds', teamObjective(enemyTeam,'riftHerald'));
+  setValue('barons', teamObjective(allyTeam,'baron'));
+  setValue('enemyBarons', teamObjective(enemyTeam,'baron'));
+  setValue('elders', allyElder);
+  setValue('enemyElders', enemyElder);
+  setValue('memo', match.metadata && match.metadata.matchId || '');
+
+  POSITIONS.forEach((pos,i)=>{
+    const a=allyOrdered[i] || {};
+    const e=enemyOrdered[i] || {};
+    if($(`allyName${i}`)) $(`allyName${i}`).dataset.kim='false';
+    setValue(`allyName${i}`, a.puuid===puuid ? `김민교 (${pos})` : (a.riotIdGameName || a.summonerName || pos));
+    setValue(`allyCHAMP${i}`, a.championName || '');
+    setValue(`allyK${i}`, a.kills || 0);
+    setValue(`allyD${i}`, a.deaths || 0);
+    setValue(`allyA${i}`, a.assists || 0);
+    setValue(`allyDMG${i}`, a.totalDamageDealtToChampions || 0);
+    setValue(`enemyName${i}`, e.riotIdGameName || e.summonerName || `상대 ${pos}`);
+    setValue(`enemyCHAMP${i}`, e.championName || '');
+    setValue(`enemyK${i}`, e.kills || 0);
+    setValue(`enemyD${i}`, e.deaths || 0);
+    setValue(`enemyA${i}`, e.assists || 0);
+    setValue(`enemyDMG${i}`, e.totalDamageDealtToChampions || 0);
+  });
+  syncKim();
+  updateLiveMetrics();
+  riotStatus('선택한 경기 데이터를 입력폼에 채웠습니다. 확인 후 저장하세요.');
+  window.location.hash='inputSection';
+}
+function getFormData(){
+  syncKim();
+  const allies = readPlayers('ally');
+  const enemies = readPlayers('enemy');
+  const data = {
+    date:$('date').value,
+    eventName:$('eventName').value.trim(),
+    gameMode: $('gameMode') ? $('gameMode').value : 'CK',
+    seriesType: ($('gameMode') && $('gameMode').value === 'LAND') ? '단판' : $('seriesType').value,
+    setNumber:n('setNumber'),
+    allySetWins:n('allySetWins'),
+    enemySetWins:n('enemySetWins'),
+    result:$('result').value,
+    finalResult:$('finalResult').value,
+    position:$('position').value,
+    minutes:n('minutes'),
+    champion:$('champion').value.trim(),
+    kills:n('kills'),
+    deaths:n('deaths'),
+    assists:n('assists'),
+    cs:n('cs'),
+    damage:n('damage'),
+    firstKill:$('firstKill').value,
+    firstTower:$('firstTower').value,
+    firstDragon:$('firstDragon').value,
+    dragons:n('dragons'),
+    enemyDragons:n('enemyDragons'),
+    voidgrubs:n('voidgrubs'),
+    enemyVoidgrubs:n('enemyVoidgrubs'),
+    heralds:n('heralds'),
+    enemyHeralds:n('enemyHeralds'),
+    barons:n('barons'),
+    enemyBarons:n('enemyBarons'),
+    elders:n('elders'),
+    enemyElders:n('enemyElders'),
+    memo:$('memo').value.trim(),
+    banChampions:[1,2,3,4,5].map(i=>$(`banChampion${i}`).value.trim()).filter(Boolean),
+    enemyBanChampions:[1,2,3,4,5].map(i=>$(`enemyBanChampion${i}`).value.trim()).filter(Boolean),
+    allies,enemies
+  };
+  data.teamKills=sum(allies,'kills');
+  data.teamDeaths=sum(allies,'deaths');
+  data.enemyKills=sum(enemies,'kills');
+  data.enemyDeaths=sum(enemies,'deaths');
+  data.teamDamage=sum(allies,'damage');
+  data.enemyDamage=sum(enemies,'damage');
+  data.kda = data.deaths === 0 ? data.kills + data.assists : (data.kills + data.assists) / data.deaths;
+  data.kp = safe(data.kills + data.assists, data.teamKills) * 100;
+  data.cspm = safe(data.cs, data.minutes);
+  data.dpm = safe(data.damage, data.minutes);
+  data.killRate = safe(data.kills, data.teamKills) * 100;
+  data.assistRate = safe(data.assists, data.teamKills) * 100;
+  data.deathRate = safe(data.deaths, data.teamDeaths) * 100;
+  data.killDiff = data.teamKills - data.enemyKills;
+  data.totalObjectives = data.dragons + data.voidgrubs + data.heralds + data.barons + data.elders;
+  data.enemyTotalObjectives = data.enemyDragons + data.enemyVoidgrubs + data.enemyHeralds + data.enemyBarons + data.enemyElders;
+  return data;
+}
+async function saveMatch(){
+  const data = getFormData();
+  if(!data.date || !data.champion){ alert('날짜와 김민교 챔피언은 입력해주세요.'); return; }
+  if(editingIndex !== null){
+    matches[editingIndex]=data;
+    editingIndex=null;
+    $('saveButton').textContent='현재 세트 저장';
+    $('cancelEditButton').style.display='none';
+    alert('수정한 세트 데이터가 저장되었습니다.');
+  } else {
+    matches.unshift(data);
+    alert('현재 세트 데이터가 저장되었습니다.');
+  }
+  selectedSeriesKey = seriesKey(data);
+  await persistMatches('저장됨');
+  if(data.gameMode === 'LAND') resetForLandNext();
+  renderAll();
+}
+function editMatch(index){
+  const m=matches[index]; if(!m) return;
+  editingIndex=index;
+  ['date','eventName','gameMode','seriesType','result','finalResult','position','champion','firstKill','firstTower','firstDragon','memo'].forEach(id=>{
+    if($(id)) $(id).value = m[id] || ($(id).tagName==='SELECT' ? $(id).options[0].value : '');
+  });
+  ['setNumber','allySetWins','enemySetWins','minutes','kills','deaths','assists','cs','damage','dragons','enemyDragons','voidgrubs','enemyVoidgrubs','heralds','enemyHeralds','barons','enemyBarons','elders','enemyElders'].forEach(id=>{ $(id).value = m[id] ?? 0; });
+  [1,2,3,4,5].forEach(i=>{ $(`banChampion${i}`).value=(m.banChampions||[])[i-1]||''; $(`enemyBanChampion${i}`).value=(m.enemyBanChampions||[])[i-1]||''; });
+  POSITIONS.forEach((p,i)=>{
+    const a=(m.allies||[])[i]||{};
+    const e=(m.enemies||[])[i]||{};
+    $(`allyName${i}`).dataset.kim='false';
+    $(`allyName${i}`).value=a.name||'';
+    $(`allyCHAMP${i}`).value=a.champion||'';
+    $(`allyK${i}`).value=a.kills||0;
+    $(`allyD${i}`).value=a.deaths||0;
+    $(`allyA${i}`).value=a.assists||0;
+    $(`allyDMG${i}`).value=a.damage||0;
+    $(`enemyName${i}`).value=e.name||'';
+    $(`enemyCHAMP${i}`).value=e.champion||'';
+    $(`enemyK${i}`).value=e.kills||0;
+    $(`enemyD${i}`).value=e.deaths||0;
+    $(`enemyA${i}`).value=e.assists||0;
+    $(`enemyDMG${i}`).value=e.damage||0;
+  });
+  syncKim();
+  updateLiveMetrics();
+  $('saveButton').textContent='수정 내용 저장';
+  $('cancelEditButton').style.display='inline-block';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+async function deleteMatch(index){
+  if(confirm('이 세트 데이터를 삭제하시겠습니까?')){
+    matches.splice(index,1);
+    await persistMatches('삭제됨');
+    renderAll();
+  }
+}
+function cancelEdit(){
+  editingIndex=null;
+  $('saveButton').textContent='현재 세트 저장';
+  $('cancelEditButton').style.display='none';
+  resetForm();
+}
+function resetForm(){
+  editingIndex=null;
+  $('saveButton').textContent='현재 세트 저장';
+  $('cancelEditButton').style.display='none';
+  document.querySelectorAll('input').forEach(el=>{ if(el.type==='number') el.value=0; else el.value=''; });
+  $('minutes').value=30; $('setNumber').value=1;
+  ['gameMode','seriesType','result','finalResult','firstKill','firstTower','firstDragon'].forEach(id=>{ if($(id)) $(id).selectedIndex=0; });
+  if($('keepNames')) $('keepNames').value='yes';
+  $('position').selectedIndex=2;
+  initPlayerRows();
+  syncKim();
+  updateLiveMetrics();
+}
+async function clearAllData(){
+  if(confirm('전체 데이터를 삭제하시겠습니까?')){
+    matches=[];
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(OLD_KEY);
+    await persistMatches('전체 삭제됨');
+    renderAll();
+  }
+}
+function metricHtml(t,v,fs=18){ return `<div class="metric"><div class="metric-title">${t}</div><div class="metric-value" style="font-size:${fs}px;">${v}</div></div>`; }
+function updateLiveMetrics(){
+  const d=getFormData();
+  $('liveMetrics').innerHTML =
+    metricHtml('KDA',d.kda.toFixed(2))+
+    metricHtml('KP',d.kp.toFixed(1)+'%')+
+    metricHtml('CS/분',d.cspm.toFixed(2))+
+    metricHtml('DPM',d.dpm.toFixed(0))+
+    metricHtml('팀 킬',d.teamKills)+
+    metricHtml('상대 킬',d.enemyKills)+
+    metricHtml('팀 피해량',d.teamDamage)+
+    metricHtml('상대 피해량',d.enemyDamage)+
+    metricHtml('오브젝트',`${d.totalObjectives}:${d.enemyTotalObjectives}`)+
+    metricHtml('첫킬/첫타워/첫용',`${d.firstKill} / ${d.firstTower} / ${d.firstDragon}`,14);
+}
+function avg(key){ return matches.length ? matches.reduce((s,m)=>s+Number(m[key]||0),0)/matches.length : 0; }
+function renderLandSummary(){
+  const box=$('landSummaryBox'); if(!box) return;
+  const todayVal = $('date') && $('date').value ? $('date').value : new Date().toISOString().slice(0,10);
+  const list = matches.filter(m => (m.gameMode === 'LAND' || m.seriesType === '단판') && m.date === todayVal && (m.eventName||'').includes('랜드'));
+  const wins=list.filter(m=>m.result==='승').length;
+  const avgDpm=list.length ? list.reduce((s,m)=>s+Number(m.dpm||0),0)/list.length : 0;
+  box.innerHTML = metricHtml('오늘 랜드 판수', list.length) + metricHtml('승패', `${wins}:${list.length-wins}`) + metricHtml('승률', list.length ? ((wins/list.length)*100).toFixed(1)+'%' : '0%') + metricHtml('평균 DPM', avgDpm.toFixed(0));
+}
+function renderPersonalSummaryBox(){
+  const box=$('personalSummaryBox'); if(!box) return;
+  const wins=matches.filter(m=>m.result==='승').length;
+  box.innerHTML = metricHtml('총 세트', matches.length) + metricHtml('세트 승률', matches.length?((wins/matches.length)*100).toFixed(1)+'%':'0%') + metricHtml('평균 KDA', avg('kda').toFixed(2)) + metricHtml('평균 KP', avg('kp').toFixed(1)+'%') + metricHtml('평균 DPM', avg('dpm').toFixed(0));
+}
+function resetForLandNext(){
+  if(!$('gameMode') || $('gameMode').value !== 'LAND') return;
+  const keep = $('keepNames') ? $('keepNames').value === 'yes' : true;
+  const keepData = { date:$('date').value, eventName:$('eventName').value, setNumber:n('setNumber')+1 };
+  const allyNames = POSITIONS.map((p,i)=>({name:$(`allyName${i}`).value, champion:$(`allyCHAMP${i}`).value}));
+  const enemyNames = POSITIONS.map((p,i)=>({name:$(`enemyName${i}`).value, champion:$(`enemyCHAMP${i}`).value}));
+  ['kills','deaths','assists','cs','damage','dragons','enemyDragons','voidgrubs','enemyVoidgrubs','heralds','enemyHeralds','barons','enemyBarons','elders','enemyElders'].forEach(id=>$(id).value=0);
+  $('champion').value='';
+  $('result').value='승';
+  $('finalResult').value='진행중';
+  $('date').value=keepData.date;
+  $('eventName').value=keepData.eventName;
+  $('setNumber').value=keepData.setNumber;
+  if(!keep){ initPlayerRows(); }
+  else{
+    POSITIONS.forEach((p,i)=>{
+      $(`allyName${i}`).value=allyNames[i].name; $(`allyCHAMP${i}`).value='';
+      $(`enemyName${i}`).value=enemyNames[i].name; $(`enemyCHAMP${i}`).value='';
+      ['K','D','A','DMG'].forEach(k=>{ $(`ally${k}${i}`).value=0; $(`enemy${k}${i}`).value=0; });
+    });
+  }
+  syncKim();
+}
+function toggleLandMode(){
+  if(!$('gameMode')) return;
+  const isLand=$('gameMode').value==='LAND';
+  if($('seriesType')) $('seriesType').value=isLand?'단판':$('seriesType').value;
+  ['scoreBoxAlly','scoreBoxEnemy'].forEach(id=>{ if($(id)) $(id).style.display=isLand?'none':''; });
+}
+function exportData(){
+  const blob=new Blob([JSON.stringify(matches,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='kimmingyo_lol_data_'+today()+'.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function importDataFile(event){
+  const file=event.target.files && event.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=async ()=>{
+    try{
+      const imported=JSON.parse(reader.result);
+      if(!Array.isArray(imported)){ alert('JSON 데이터 형식이 맞지 않습니다.'); return; }
+      if(!confirm('가져온 데이터로 현재 브라우저 저장 데이터를 교체할까요?')) return;
+      matches=imported;
+      await persistMatches('가져오기 완료');
+      selectedSeriesKey=null;
+      renderAll();
+      alert('데이터 가져오기 완료');
+    }catch(e){ alert('가져오기 실패: JSON 파일을 확인해주세요.'); }
+  };
+  reader.readAsText(file);
+  event.target.value='';
+}
+
+function finalSeriesStats(list, groupExtra){
+  const groups={};
+  list.forEach(m=>{
+    const extra = groupExtra ? groupExtra(m) : '';
+    const key = `${m.date||''}||${m.eventName||''}||${extra}`;
+    if(!groups[key]) groups[key]=[];
+    groups[key].push(m);
+  });
+  let total=0,w=0,l=0;
+  Object.values(groups).forEach(arr=>{
+    const decided = arr.filter(m=>m.finalResult && m.finalResult !== '진행중');
+    if(!decided.length) return;
+    decided.sort((a,b)=>(b.setNumber||1)-(a.setNumber||1));
+    const r = decided[0].finalResult;
+    total++;
+    if(r === '최종 승') w++;
+    if(r === '최종 패') l++;
+  });
+  return {total,w,l,rate: total ? (w/total)*100 : 0};
+}
+function renderSummary(){
+  const wins=matches.filter(m=>m.result==='승').length;
+  const finalStats = finalSeriesStats(matches);
+  $('summaryMetrics').innerHTML =
+    metricHtml('총 세트 수',matches.length)+
+    metricHtml('세트 승률',matches.length?((wins/matches.length)*100).toFixed(1)+'%':'0%')+
+    metricHtml('최종 전적',finalStats.w+'승 '+finalStats.l+'패',16)+
+    metricHtml('최종 승률',finalStats.total?finalStats.rate.toFixed(1)+'%':'0%')+
+    metricHtml('평균 KDA',avg('kda').toFixed(2))+
+    metricHtml('평균 KP',avg('kp').toFixed(1)+'%')+
+    metricHtml('평균 DPM',avg('dpm').toFixed(0));
+  renderPositionStats();
+  renderChampionStats();
+  renderLandSummary();
+  renderPersonalSummaryBox();
+}
+function renderPositionStats(){
+  const map={};
+  matches.forEach(m=>{
+    const p=m.position||'미드';
+    if(!map[p]) map[p]={items:[],g:0,w:0,l:0,kda:0,kp:0,dpm:0};
+    map[p].items.push(m);
+    map[p].g++;
+    m.result==='승'?map[p].w++:map[p].l++;
+    map[p].kda+=Number(m.kda||0);
+    map[p].kp+=Number(m.kp||0);
+    map[p].dpm+=Number(m.dpm||0);
+  });
+  $('positionStatsBody').innerHTML = POSITIONS.map(p=>{
+    const x=map[p];
+    if(!x) return '';
+    const fs=finalSeriesStats(x.items, m=>m.position||'미드');
+    return `<tr><td>${p}</td><td>${x.g}</td><td>${x.w}</td><td>${x.l}</td><td>${((x.w/x.g)*100).toFixed(1)}%</td><td>${fs.w}승 ${fs.l}패</td><td>${fs.total?fs.rate.toFixed(1):'0.0'}%</td><td>${(x.kda/x.g).toFixed(2)}</td><td>${(x.kp/x.g).toFixed(1)}%</td><td>${(x.dpm/x.g).toFixed(0)}</td></tr>`;
+  }).join('');
+}
+function renderChampionStats(){
+  const cm={}, bm={};
+  matches.forEach(m=>{
+    if(m.champion){
+      if(!cm[m.champion]) cm[m.champion]={items:[],g:0,w:0,l:0,kda:0};
+      cm[m.champion].items.push(m);
+      cm[m.champion].g++;
+      m.result==='승'?cm[m.champion].w++:cm[m.champion].l++;
+      cm[m.champion].kda+=Number(m.kda||0);
+    }
+    [...(m.banChampions||[]),...(m.enemyBanChampions||[])].forEach(b=>bm[b]=(bm[b]||0)+1);
+  });
+  const ce=Object.entries(cm).sort((a,b)=>b[1].g-a[1].g);
+  const be=Object.entries(bm).sort((a,b)=>b[1]-a[1]);
+  $('championSummary').innerHTML =
+    metricHtml('사용 챔피언 수',ce.length)+
+    metricHtml('최다 사용',ce[0]?`${ce[0][0]} (${ce[0][1].g})`:'-',16)+
+    metricHtml('최다 벤',be[0]?`${be[0][0]} (${be[0][1]})`:'-',16);
+  $('championStatsBody').innerHTML=ce.map(([c,s])=>{
+    const fs=finalSeriesStats(s.items, m=>m.champion||'');
+    return `<tr><td>${c}</td><td>${s.g}</td><td>${s.w}</td><td>${s.l}</td><td>${((s.w/s.g)*100).toFixed(1)}%</td><td>${fs.w}승 ${fs.l}패</td><td>${fs.total?fs.rate.toFixed(1):'0.0'}%</td><td>${(s.kda/s.g).toFixed(2)}</td></tr>`;
+  }).join('');
+}
+function seriesKey(m){ return `${m.date || ''}||${m.eventName || ''}`; }
+function seriesLabel(key, arr){
+  const m=arr[0];
+  const wins=arr.filter(x=>x.result==='승').length;
+  const losses=arr.length-wins;
+  return `${m.date || '-'} / ${m.eventName || '이름 없음'} / ${arr.length}세트 / ${wins}:${losses}`;
+}
+function getSeriesGroups(){
+  const map={};
+  matches.forEach(m=>{ const key=seriesKey(m); if(!map[key]) map[key]=[]; map[key].push(m); });
+  return Object.entries(map).map(([key,arr])=>({key,arr:arr.sort((a,b)=>(a.setNumber||1)-(b.setNumber||1))}));
+}
+function renderSeriesSelector(){
+  const sel=$('seriesSelect'); if(!sel) return;
+  const groups=getSeriesGroups();
+  if(!groups.length){ sel.innerHTML='<option>저장된 경기 없음</option>'; $('seriesSetCount').value='0'; return; }
+  if(!selectedSeriesKey || !groups.find(g=>g.key===selectedSeriesKey)) selectedSeriesKey=groups[0].key;
+  sel.innerHTML=groups.map(g=>`<option value="${g.key}">${seriesLabel(g.key,g.arr)}</option>`).join('');
+  sel.value=selectedSeriesKey;
+  const picked=groups.find(g=>g.key===selectedSeriesKey);
+  $('seriesSetCount').value=picked ? `${picked.arr.length}세트` : '0';
+}
+function selectSeries(){
+  selectedSeriesKey=$('seriesSelect').value;
+  renderLaneGap(); renderQuick(); renderMatchupRadar(false); renderTeamCompare();
+}
+function getSelectedSeries(){
+  if(!matches.length) return [];
+  const groups=getSeriesGroups();
+  if(!selectedSeriesKey) selectedSeriesKey=groups[0].key;
+  const picked=groups.find(g=>g.key===selectedSeriesKey) || groups[0];
+  return picked ? picked.arr : [];
+}
+function aggPos(series, team, idx){
+  const key=team==='ally'?'allies':'enemies';
+  const tk=team==='ally'?'teamKills':'enemyKills';
+  const td=team==='ally'?'teamDeaths':'enemyDeaths';
+  let r={position:POSITIONS[idx],name:POSITIONS[idx],kills:0,deaths:0,assists:0,damage:0,teamKills:0,teamDeaths:0,minutes:0};
+  series.forEach(m=>{
+    const p=(m[key]||[])[idx]||{};
+    r.name=p.name||r.name;
+    r.kills+=Number(p.kills||0);
+    r.deaths+=Number(p.deaths||0);
+    r.assists+=Number(p.assists||0);
+    r.damage+=Number(p.damage||0);
+    r.teamKills+=Number(m[tk]||0);
+    r.teamDeaths+=Number(m[td]||0);
+    r.minutes+=Number(m.minutes||0);
+  });
+  return r;
+}
+function makeMetrics(p){
+  const kda=playerKDA(p);
+  const kp=safe(p.kills+p.assists,p.teamKills)*100;
+  const kr=safe(p.kills,p.teamKills)*100;
+  const ar=safe(p.assists,p.teamKills)*100;
+  const st=100-safe(p.deaths,p.teamDeaths)*100;
+  const dpm=playerDPM(p,p.minutes);
+  const fp=Math.min((p.kills+p.assists)*8,100);
+  return {kda,kp,kr,ar,st,dpm,fp};
+}
+function renderPickComposition(){
+  const box=$('pickCompositionBox'); if(!box) return;
+  const s=getSelectedSeries();
+  if(!s.length){ box.innerHTML='<p class="small">아직 저장된 세트가 없습니다.</p>'; return; }
+  const rows=s.map(m=>{
+    const ally=(m.allies||[]).map((p,i)=>`${POSITIONS[i]}:${p.champion||'-'}`).join(' / ');
+    const enemy=(m.enemies||[]).map((p,i)=>`${POSITIONS[i]}:${p.champion||'-'}`).join(' / ');
+    return `<tr><td>${m.setNumber||1}세트</td><td>${m.result||'-'}</td><td>${ally}</td><td>${enemy}</td><td>${m.champion||'-'}</td></tr>`;
+  }).join('');
+  const allAlly=[...new Set(s.flatMap(m=>(m.allies||[]).map(p=>p.champion).filter(Boolean)))].join(', ') || '-';
+  const allEnemy=[...new Set(s.flatMap(m=>(m.enemies||[]).map(p=>p.champion).filter(Boolean)))].join(', ') || '-';
+  box.innerHTML=`<div class="summary-grid"><div class="metric"><div class="metric-title">우리팀 전체 픽</div><div class="metric-value" style="font-size:14px;">${allAlly}</div></div><div class="metric"><div class="metric-title">상대팀 전체 픽</div><div class="metric-value" style="font-size:14px;">${allEnemy}</div></div></div><div class="table-scroll"><table><thead><tr><th>세트</th><th>결과</th><th>우리팀 조합</th><th>상대팀 조합</th><th>김민교</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function renderLaneGap(){
+  const s=getSelectedSeries();
+  if(!s.length){ $('laneGapBox').innerHTML='<p class="small">아직 저장된 세트가 없습니다.</p>'; return; }
+  const gaps=POSITIONS.map((p,i)=>{
+    const a=aggPos(s,'ally',i), e=aggPos(s,'enemy',i), am=makeMetrics(a), em=makeMetrics(e);
+    const score=(a.kills-e.kills)*4+(a.assists-e.assists)*1.5+(e.deaths-a.deaths)*3+(am.kp-em.kp)*.35+(am.kda-em.kda)*5+(am.dpm-em.dpm)*0.02;
+    return {p,a,e,am,em,score,abs:Math.abs(score),win:score>0?'우리팀 우세':score<0?'상대팀 우세':'비슷함'};
+  }).sort((a,b)=>b.abs-a.abs);
+  const top=gaps[0];
+  $('laneGapBox').innerHTML=`<div class="summary-grid"><div class="metric"><div class="metric-title">가장 차이 큰 라인</div><div class="metric-value">${top.p}</div></div><div class="metric"><div class="metric-title">우세 방향</div><div class="metric-value">${top.win}</div></div><div class="metric"><div class="metric-title">차이 점수</div><div class="metric-value">${top.score.toFixed(1)}</div></div></div>
+  <div class="table-scroll"><table><thead><tr><th>라인</th><th>판정</th><th>우리 KDA</th><th>상대 KDA</th><th>우리 KP</th><th>상대 KP</th><th>우리 DPM</th><th>상대 DPM</th><th>점수</th></tr></thead><tbody>${gaps.map(g=>`<tr><td>${g.p}</td><td>${g.win}</td><td>${g.a.kills}/${g.a.deaths}/${g.a.assists}</td><td>${g.e.kills}/${g.e.deaths}/${g.e.assists}</td><td>${g.am.kp.toFixed(1)}%</td><td>${g.em.kp.toFixed(1)}%</td><td>${g.am.dpm.toFixed(0)}</td><td>${g.em.dpm.toFixed(0)}</td><td>${g.score.toFixed(1)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function renderQuick(){
+  const s=getSelectedSeries();
+  if(!s.length){ $('quickViewBox').innerHTML='<p class="small">아직 저장된 세트가 없습니다.</p>'; return; }
+  const wins=s.filter(x=>x.result==='승').length;
+  const losses=s.length-wins;
+  const avgKDA=s.reduce((a,b)=>a+b.kda,0)/s.length;
+  const avgDPM=s.reduce((a,b)=>a+(b.dpm||0),0)/s.length;
+  const obj=s.reduce((a,b)=>a+objectiveTotal(b,'ally'),0);
+  const enemyObj=s.reduce((a,b)=>a+objectiveTotal(b,'enemy'),0);
+  $('quickViewBox').innerHTML=`<div class="summary-grid"><div class="metric"><div class="metric-title">전체 경기</div><div class="metric-value">${wins}:${losses}</div></div><div class="metric"><div class="metric-title">평균 KDA</div><div class="metric-value">${avgKDA.toFixed(2)}</div></div><div class="metric"><div class="metric-title">평균 DPM</div><div class="metric-value">${avgDPM.toFixed(0)}</div></div><div class="metric"><div class="metric-title">오브젝트 합계</div><div class="metric-value">${obj}:${enemyObj}</div></div></div>`;
+}
+function renderRadar(){
+  const data=[Math.min(avg('kda')*10,100),avg('kp'),Math.min(avg('cspm')*10,100),Math.min(avg('dpm')/10,100),avg('killRate'),100-avg('deathRate')];
+  drawRadar('radarChart', radarChart, c=>radarChart=c, ['KDA','KP','CS/분','DPM','킬비율','안정성'], [{label:'김민교 평균',data,fill:true}]);
+}
+function fillCompareSelects(forceDefault){
+  const ca=$('compareAlly'), ce=$('compareEnemy');
+  const ea=$('exportCompareAlly'), ee=$('exportCompareEnemy');
+  const oldA=currentAllyCompare || (ca ? ca.value : '') || (ea ? ea.value : '');
+  const oldE=currentEnemyCompare || (ce ? ce.value : '') || (ee ? ee.value : '');
+  const allyOptions=POSITIONS.map((p,i)=>`<option value="${i}">${p}</option>`).join('');
+  const enemyOptions=POSITIONS.map((p,i)=>`<option value="${i}">상대 ${p}</option>`).join('');
+  if(ca) ca.innerHTML=allyOptions;
+  if(ce) ce.innerHTML=enemyOptions;
+  if(ea) ea.innerHTML=allyOptions;
+  if(ee) ee.innerHTML=enemyOptions;
+  if(forceDefault){
+    currentAllyCompare=String(posIndex(($('position') && $('position').value) || '미드'));
+    currentEnemyCompare=currentAllyCompare;
+  }else{
+    currentAllyCompare=oldA !== '' ? oldA : '2';
+    currentEnemyCompare=oldE !== '' ? oldE : currentAllyCompare;
+  }
+  if(ca) ca.value=currentAllyCompare;
+  if(ce) ce.value=currentEnemyCompare;
+  if(ea) ea.value=currentAllyCompare;
+  if(ee) ee.value=currentEnemyCompare;
+}
+function syncExportCompare(){
+  if($('exportCompareAlly')) currentAllyCompare=$('exportCompareAlly').value;
+  if($('exportCompareEnemy')) currentEnemyCompare=$('exportCompareEnemy').value;
+  if($('compareAlly')) $('compareAlly').value=currentAllyCompare;
+  if($('compareEnemy')) $('compareEnemy').value=currentEnemyCompare;
+  renderMatchupRadar(false);
+}
+function renderMatchupRadar(fromUser){
+  const s=getSelectedSeries();
+  if(!s.length) return;
+  if(fromUser){ currentAllyCompare=$('compareAlly').value; currentEnemyCompare=$('compareEnemy').value; }
+  fillCompareSelects(false);
+  const a=aggPos(s,'ally',Number($('compareAlly').value));
+  const e=aggPos(s,'enemy',Number($('compareEnemy').value));
+  const am=makeMetrics(a), em=makeMetrics(e);
+  const labels=['KDA','KP','킬비율','어시비율','DPM','안정성'];
+  const ad=[Math.min(am.kda*10,100),am.kp,am.kr,am.ar,Math.min(am.dpm/10,100),am.st];
+  const ed=[Math.min(em.kda*10,100),em.kp,em.kr,em.ar,Math.min(em.dpm/10,100),em.st];
+  $('matchupSummaryBox').innerHTML=`<div class="metric"><div class="metric-title">전체 경기 묶음</div><div class="metric-value" style="font-size:16px;">${s[0].date} ${s[0].eventName} / 선택 경기 전체</div></div>
+  <div class="summary-grid"><div class="metric"><div class="metric-title">우리팀</div><div class="metric-value" style="font-size:16px;">${a.name}<br>${a.kills}/${a.deaths}/${a.assists}<br>DPM ${am.dpm.toFixed(0)}</div></div><div class="metric"><div class="metric-title">상대팀</div><div class="metric-value" style="font-size:16px;">${e.name}<br>${e.kills}/${e.deaths}/${e.assists}<br>DPM ${em.dpm.toFixed(0)}</div></div></div>`;
+  drawRadar('matchupRadarChart',matchupRadarChart,c=>matchupRadarChart=c,labels,[{label:a.name,data:ad,fill:true},{label:e.name,data:ed,fill:true}]);
+  drawRadar('matchupExportChart',matchupExportChart,c=>matchupExportChart=c,labels,[{label:a.name,data:ad,fill:true},{label:e.name,data:ed,fill:true}]);
+}
+function objectiveTotal(m, side='ally'){
+  if(side==='enemy') return Number(m.enemyTotalObjectives ?? (Number(m.enemyDragons||0)+Number(m.enemyVoidgrubs||0)+Number(m.enemyHeralds||0)+Number(m.enemyBarons||0)+Number(m.enemyElders||0)));
+  return Number(m.totalObjectives ?? (Number(m.dragons||0)+Number(m.voidgrubs||0)+Number(m.heralds||0)+Number(m.barons||0)+Number(m.elders||0)));
+}
+function teamSeriesStats(series){
+  const st={allyKills:0,enemyKills:0,allyDeaths:0,enemyDeaths:0,allyDamage:0,enemyDamage:0,allyObj:0,enemyObj:0,allyElders:0,enemyElders:0,firstKillAlly:0,firstKillEnemy:0,firstTowerAlly:0,firstTowerEnemy:0,firstDragonAlly:0,firstDragonEnemy:0,sets:series.length};
+  series.forEach(m=>{
+    st.allyKills+=Number(m.teamKills||0);
+    st.enemyKills+=Number(m.enemyKills||0);
+    st.allyDeaths+=Number(m.teamDeaths||0);
+    st.enemyDeaths+=Number(m.enemyDeaths||0);
+    st.allyDamage+=Number(m.teamDamage||sum(m.allies||[],'damage')||0);
+    st.enemyDamage+=Number(m.enemyDamage||sum(m.enemies||[],'damage')||0);
+    st.allyObj+=objectiveTotal(m,'ally');
+    st.enemyObj+=objectiveTotal(m,'enemy');
+    st.allyElders+=Number(m.elders||0);
+    st.enemyElders+=Number(m.enemyElders||0);
+    if(m.firstKill==='우리팀') st.firstKillAlly++; else if(m.firstKill==='상대팀') st.firstKillEnemy++;
+    if(m.firstTower==='우리팀') st.firstTowerAlly++; else if(m.firstTower==='상대팀') st.firstTowerEnemy++;
+    if(m.firstDragon==='우리팀') st.firstDragonAlly++; else if(m.firstDragon==='상대팀') st.firstDragonEnemy++;
+  });
+  return st;
+}
+function renderTeamCompare(){
+  const s=getSelectedSeries();
+  if(!s.length) return;
+  const st=teamSeriesStats(s);
+  const labels=['킬 우세','데스 관리','피해량','오브젝트','장로','첫킬','첫타워','첫용'];
+  const ally=[
+    Math.min(safe(st.allyKills,st.allyKills+st.enemyKills)*100,100),
+    Math.min(safe(st.enemyDeaths,st.allyDeaths+st.enemyDeaths)*100,100),
+    Math.min(safe(st.allyDamage,st.allyDamage+st.enemyDamage)*100,100),
+    Math.min(safe(st.allyObj,st.allyObj+st.enemyObj)*100,100),
+    Math.min(safe(st.allyElders,st.allyElders+st.enemyElders)*100,100),
+    Math.min(safe(st.firstKillAlly,st.sets)*100,100),
+    Math.min(safe(st.firstTowerAlly,st.sets)*100,100),
+    Math.min(safe(st.firstDragonAlly,st.sets)*100,100)
+  ];
+  const enemy=[
+    Math.min(safe(st.enemyKills,st.allyKills+st.enemyKills)*100,100),
+    Math.min(safe(st.allyDeaths,st.allyDeaths+st.enemyDeaths)*100,100),
+    Math.min(safe(st.enemyDamage,st.allyDamage+st.enemyDamage)*100,100),
+    Math.min(safe(st.enemyObj,st.allyObj+st.enemyObj)*100,100),
+    Math.min(safe(st.enemyElders,st.allyElders+st.enemyElders)*100,100),
+    Math.min(safe(st.firstKillEnemy,st.sets)*100,100),
+    Math.min(safe(st.firstTowerEnemy,st.sets)*100,100),
+    Math.min(safe(st.firstDragonEnemy,st.sets)*100,100)
+  ];
+  $('teamSummaryBox').innerHTML=`<div class="summary-grid"><div class="metric"><div class="metric-title">킬</div><div class="metric-value">${st.allyKills}:${st.enemyKills}</div></div><div class="metric"><div class="metric-title">데스</div><div class="metric-value">${st.allyDeaths}:${st.enemyDeaths}</div></div><div class="metric"><div class="metric-title">오브젝트</div><div class="metric-value">${st.allyObj}:${st.enemyObj}</div></div><div class="metric"><div class="metric-title">장로</div><div class="metric-value">${st.allyElders}:${st.enemyElders}</div></div><div class="metric"><div class="metric-title">첫킬</div><div class="metric-value">${st.firstKillAlly}:${st.firstKillEnemy}</div></div><div class="metric"><div class="metric-title">첫용</div><div class="metric-value">${st.firstDragonAlly}:${st.firstDragonEnemy}</div></div></div>`;
+  drawRadar('teamRadarChart',teamRadarChart,c=>teamRadarChart=c,labels,[{label:'우리팀',data:ally,fill:true},{label:'상대팀',data:enemy,fill:true}]);
+  drawRadar('teamRadarExportChart',teamRadarExportChart,c=>teamRadarExportChart=c,labels,[{label:'우리팀',data:ally,fill:true},{label:'상대팀',data:enemy,fill:true}]);
+}
+function drawRadar(id,old,setter,labels,datasets){
+  const ctx=$(id); if(!ctx) return;
+  if(old) old.destroy();
+  setter(new Chart(ctx,{type:'radar',data:{labels,datasets},options:{responsive:true,scales:{r:{beginAtZero:true,min:0,max:100,ticks:{stepSize:20}}}}}));
+}
+function renderTables(){
+  $('matchTableBody').innerHTML=matches.slice(0,10).map((m,i)=>`<tr><td>${m.date}</td><td>${m.eventName||'-'}</td><td>${m.seriesType} / ${m.setNumber}세트</td><td>${m.champion}</td><td>${m.result}</td><td>${m.finalResult||'진행중'}</td><td>${m.kda.toFixed(2)}</td><td>${m.kp.toFixed(1)}%</td><td>${(m.dpm||0).toFixed(0)}</td><td><button class="secondary" onclick="editMatch(${i})">수정</button><button class="danger" onclick="deleteMatch(${i})">삭제</button></td></tr>`).join('');
+  $('setStatsBody').innerHTML=matches.map((m,i)=>`<tr><td>${m.date}</td><td>${m.eventName||'-'}</td><td>${m.seriesType}</td><td>${m.setNumber}세트</td><td>${m.allySetWins}:${m.enemySetWins}</td><td>${m.position}</td><td>${m.champion}</td><td>${(m.banChampions||[]).join(', ')||'-'}</td><td>${(m.enemyBanChampions||[]).join(', ')||'-'}</td><td>${m.result}</td><td>${m.finalResult||'진행중'}</td><td>${m.teamKills}:${m.enemyKills}<br>오브젝트 ${objectiveTotal(m,'ally')}:${objectiveTotal(m,'enemy')}<br>장로 ${Number(m.elders||0)}:${Number(m.enemyElders||0)}<br>첫킬 ${m.firstKill} / 첫타워 ${m.firstTower} / 첫용 ${m.firstDragon}</td><td>${m.kda.toFixed(2)}</td><td>${m.kp.toFixed(1)}%</td><td>${(m.dpm||0).toFixed(0)}</td><td><button class="secondary" onclick="editMatch(${i})">수정</button><button class="danger" onclick="deleteMatch(${i})">삭제</button></td></tr>`).join('');
+  renderLatestCompare();
+}
+function renderLatestCompare(){
+  const m=matches[0];
+  if(!m){ $('latestMatchCompare').innerHTML='<p class="small">아직 저장된 세트가 없습니다.</p>'; return; }
+  const rows=(arr,tk,min,kim=false)=>arr.map((p,i)=>`<tr><td>${kim&&i===posIndex(m.position)?'<span class="pill">김민교</span> ':''}${p.name}</td><td>${p.champion||'-'}</td><td>${p.kills}/${p.deaths}/${p.assists}</td><td>${playerKDA(p).toFixed(2)}</td><td>${(safe(p.kills+p.assists,tk)*100).toFixed(1)}%</td><td>${playerDPM(p,min).toFixed(0)}</td></tr>`).join('');
+  $('latestMatchCompare').innerHTML=`<div class="players-wrap"><div><h3>우리팀</h3><div class="table-scroll"><table><thead><tr><th>이름</th><th>챔피언</th><th>K/D/A</th><th>KDA</th><th>KP</th><th>DPM</th></tr></thead><tbody>${rows(m.allies,m.teamKills,m.minutes,true)}</tbody></table></div></div><div><h3>상대팀</h3><div class="table-scroll"><table><thead><tr><th>이름</th><th>챔피언</th><th>K/D/A</th><th>KDA</th><th>KP</th><th>DPM</th></tr></thead><tbody>${rows(m.enemies,m.enemyKills,m.minutes,false)}</tbody></table></div></div></div>`;
+}
+async function saveElementAsImage(id,name){
+  const canvas=await html2canvas($(id),{backgroundColor:'#fff',scale:2,useCORS:true});
+  const a=document.createElement('a'); a.download=name; a.href=canvas.toDataURL('image/png'); a.click();
+}
+function today(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function saveQuickViewImage(){ saveElementAsImage('quickViewBox',`김민교_롤지표_요약_${today()}.png`); }
+function saveMatchupImage(){ syncExportCompare(); renderMatchupRadar(false); setTimeout(()=>saveElementAsImage('matchupCaptureArea',`김민교_롤지표_맞라인_${today()}.png`),150); }
+function saveTeamCompareImage(){ saveElementAsImage('teamCaptureArea',`김민교_롤지표_팀비교_${today()}.png`); }
+function savePersonalImage(){ renderPersonalSummaryBox(); renderRadar(); setTimeout(()=>saveElementAsImage('personalCaptureArea',`김민교_롤지표_개인지표_${today()}.png`),150); }
+function renderAll(){
+  toggleLandMode();
+  renderSummary();
+  renderSeriesSelector();
+  renderPickComposition();
+  renderLaneGap();
+  renderQuick();
+  renderRadar();
+  renderMatchupRadar(false);
+  renderTeamCompare();
+  renderTables();
+  updateLiveMetrics();
+}
+setViewportHeight();
+window.addEventListener('resize', setViewportHeight);
+window.addEventListener('orientationchange', setViewportHeight);
+initPlayerRows();
+document.addEventListener('input',()=>updateLiveMetrics());
+document.addEventListener('change',()=>updateLiveMetrics());
+['kills','deaths','assists','damage','champion','position'].forEach(id=>{
+  $(id).addEventListener('input',syncKim);
+  $(id).addEventListener('change',syncKim);
+});
+toggleLandMode();
+syncKim();
+loadMatchesFromServer().then(renderAll);
+</script>
+</body>
+</html>
